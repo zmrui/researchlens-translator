@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-labelledby="title desc">
+  <title id="title">科研译镜翻译流程</title>
+  <desc id="desc">PDF 在本地解析，只有文字发送到用户配置的 API，成功译文即时缓存，失败段落单独重试。</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#effbf8"/><stop offset="1" stop-color="#f8fafc"/></linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#0f766e" flood-opacity=".12"/></filter>
+    <marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="#0f766e"/></marker>
+  </defs>
+  <rect width="1200" height="360" rx="28" fill="url(#bg)"/>
+  <g font-family="Segoe UI, Microsoft YaHei, sans-serif" text-anchor="middle">
+    <text x="600" y="48" font-size="27" font-weight="700" fill="#134e4a">从 PDF 到可校对、可恢复的科研译文</text>
+    <g filter="url(#shadow)">
+      <rect x="55" y="100" width="205" height="165" rx="20" fill="white" stroke="#99f6e4"/>
+      <rect x="334" y="100" width="205" height="165" rx="20" fill="white" stroke="#99f6e4"/>
+      <rect x="613" y="100" width="205" height="165" rx="20" fill="white" stroke="#99f6e4"/>
+      <rect x="892" y="100" width="250" height="165" rx="20" fill="white" stroke="#fde68a"/>
+    </g>
+    <g fill="#0f766e">
+      <circle cx="157" cy="145" r="25" fill="#ccfbf1"/><text x="157" y="154" font-size="27">PDF</text>
+      <circle cx="436" cy="145" r="25" fill="#ccfbf1"/><text x="436" y="154" font-size="24">¶</text>
+      <circle cx="715" cy="145" r="25" fill="#ccfbf1"/><text x="715" y="154" font-size="22">API</text>
+      <circle cx="1017" cy="145" r="25" fill="#fef3c7"/><text x="1017" y="154" font-size="22">✓</text>
+    </g>
+    <g fill="#0f172a" font-size="21" font-weight="650">
+      <text x="157" y="196">本地解析 PDF</text><text x="436" y="196">重建段落与图注</text><text x="715" y="196">调用你的 AI API</text><text x="1017" y="196">逐段校验并保存</text>
+    </g>
+    <g fill="#475569" font-size="15">
+      <text x="157" y="225">PDF 文件不上传模型</text><text x="436" y="225">保留图片、公式与层级</text><text x="715" y="225">Prompt 与术语表可编辑</text><text x="1017" y="225">成功结果即时缓存</text><text x="1017" y="247">失败段落精确重试</text>
+    </g>
+    <g stroke="#0f766e" stroke-width="3" marker-end="url(#arrow)"><path d="M270 182H320"/><path d="M549 182H599"/><path d="M828 182H878"/></g>
+    <text x="600" y="318" font-size="16" fill="#64748b">原文 / 覆盖译文 / 纯译文 / 双栏对照 · 断点续译 · 双向联动高亮 · 纯译文 PDF 导出</text>
+  </g>
+</svg>

@@ -1,0 +1,12 @@
+*.zip
+*.pem
+*.key
+.env
+.env.*
+researchlens-session-*.json
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+.vscode/
+test-profile/

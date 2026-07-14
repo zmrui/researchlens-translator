@@ -1,0 +1,44 @@
+name: Bug report
+description: 报告可复现的问题
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: 请勿上传真实 API Key、私人论文或未公开科研数据。可使用公开论文链接或脱敏截图。
+  - type: input
+    id: version
+    attributes:
+      label: 扩展版本
+      placeholder: 例如 1.1.11
+    validations:
+      required: true
+  - type: dropdown
+    id: browser
+    attributes:
+      label: 浏览器
+      options: [Chrome, Edge, 其他 Chromium 浏览器]
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: 问题描述
+      description: 说明预期结果和实际结果。
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开...
+        2. 点击...
+        3. 出现...
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: 脱敏后的诊断信息
+      description: 可填写错误码、失败阶段、HTTP 状态或公开 PDF 链接。

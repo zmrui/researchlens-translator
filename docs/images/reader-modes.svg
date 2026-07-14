@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="430" viewBox="0 0 1200 430" role="img" aria-labelledby="title desc">
+  <title id="title">科研译镜 PDF 阅读模式示意</title>
+  <desc id="desc">展示覆盖译文、纯译文和对照阅读三种模式。</desc>
+  <rect width="1200" height="430" rx="28" fill="#f1f5f9"/>
+  <g font-family="Segoe UI, Microsoft YaHei, sans-serif">
+    <text x="50" y="53" font-size="27" font-weight="700" fill="#134e4a">三种阅读方式，随时切换</text>
+    <g transform="translate(48 88)">
+      <rect width="340" height="285" rx="18" fill="white" stroke="#cbd5e1"/>
+      <rect width="340" height="42" rx="18" fill="#0f766e"/><rect y="25" width="340" height="17" fill="#0f766e"/>
+      <text x="20" y="29" font-size="17" font-weight="650" fill="white">覆盖译文</text>
+      <rect x="23" y="66" width="180" height="15" rx="5" fill="#0f172a"/>
+      <g fill="#94a3b8"><rect x="23" y="101" width="294" height="8" rx="4"/><rect x="23" y="119" width="275" height="8" rx="4"/><rect x="23" y="137" width="302" height="8" rx="4"/></g>
+      <rect x="21" y="92" width="308" height="67" rx="8" fill="#ccfbf1" fill-opacity=".68" stroke="#5eead4"/>
+      <g fill="#0f766e"><rect x="31" y="105" width="273" height="7" rx="3"/><rect x="31" y="121" width="250" height="7" rx="3"/><rect x="31" y="137" width="282" height="7" rx="3"/></g>
+      <rect x="23" y="188" width="126" height="69" rx="8" fill="#e2e8f0"/><path d="M38 240l28-23 23 13 35-29" fill="none" stroke="#f59e0b" stroke-width="5"/>
+      <g fill="#94a3b8"><rect x="168" y="190" width="149" height="8" rx="4"/><rect x="168" y="209" width="138" height="8" rx="4"/><rect x="168" y="228" width="154" height="8" rx="4"/></g>
+    </g>
+    <g transform="translate(430 88)">
+      <rect width="340" height="285" rx="18" fill="white" stroke="#cbd5e1"/>
+      <rect width="340" height="42" rx="18" fill="#0f766e"/><rect y="25" width="340" height="17" fill="#0f766e"/>
+      <text x="20" y="29" font-size="17" font-weight="650" fill="white">纯译文</text>
+      <rect x="23" y="66" width="217" height="17" rx="5" fill="#0f172a"/>
+      <rect x="23" y="96" width="90" height="12" rx="4" fill="#0f766e"/>
+      <g fill="#64748b"><rect x="23" y="125" width="294" height="8" rx="4"/><rect x="23" y="143" width="279" height="8" rx="4"/><rect x="23" y="161" width="302" height="8" rx="4"/><rect x="23" y="179" width="268" height="8" rx="4"/></g>
+      <rect x="23" y="207" width="294" height="45" rx="8" fill="#fef3c7"/><g fill="#92400e"><rect x="34" y="219" width="250" height="7" rx="3"/><rect x="34" y="235" width="270" height="7" rx="3"/></g>
+    </g>
+    <g transform="translate(812 88)">
+      <rect width="340" height="285" rx="18" fill="white" stroke="#cbd5e1"/>
+      <rect width="340" height="42" rx="18" fill="#0f766e"/><rect y="25" width="340" height="17" fill="#0f766e"/>
+      <text x="20" y="29" font-size="17" font-weight="650" fill="white">对照阅读</text>
+      <line x1="170" y1="56" x2="170" y2="263" stroke="#cbd5e1"/>
+      <g fill="#94a3b8"><rect x="18" y="69" width="134" height="7" rx="3"/><rect x="18" y="85" width="144" height="7" rx="3"/><rect x="18" y="101" width="126" height="7" rx="3"/><rect x="18" y="133" width="139" height="7" rx="3"/><rect x="18" y="149" width="122" height="7" rx="3"/></g>
+      <g fill="#0f766e"><rect x="187" y="69" width="134" height="7" rx="3"/><rect x="187" y="85" width="142" height="7" rx="3"/><rect x="187" y="101" width="125" height="7" rx="3"/><rect x="187" y="133" width="139" height="7" rx="3"/><rect x="187" y="149" width="119" height="7" rx="3"/></g>
+      <rect x="14" y="96" width="151" height="19" rx="5" fill="#bfdbfe" fill-opacity=".8"/><rect x="183" y="96" width="151" height="19" rx="5" fill="#fef08a" fill-opacity=".85"/>
+      <path d="M158 105C180 86 174 124 194 105" fill="none" stroke="#f59e0b" stroke-width="3"/>
+      <text x="170" y="240" text-anchor="middle" font-size="14" fill="#64748b">双向选择 · 对应句高亮 · 独立滚动</text>
+    </g>
+  </g>
+</svg>
