@@ -16,6 +16,14 @@ function looksLikeNarrativeBlock(block) {
   return text.length >= 72 && words >= 9 && letters >= Math.max(24, digits * 1.8);
 }
 
+function isPeripheralBlock(block) {
+  return ["metadata", "caption", "artifact"].includes(block?.role);
+}
+
+function isOutsideColumn(left, right, block) {
+  return horizontalOverlap(left, right, block) < Math.min(right - left, block.width) * .16;
+}
+
 function markRegionContent(blocks, region) {
   for (const block of blocks) {
     if (block === region.caption || block.role === "figure-caption") continue;
@@ -57,16 +65,39 @@ function detectTableRegion(caption, blocks, viewport, bodySize) {
   const padding = bodySize * 1.05;
   let left = Math.max(viewport.width * .035, caption.x - padding);
   let right = Math.min(viewport.width * .965, caption.right + padding);
+  const initialLeft = left;
+  const initialRight = right;
   const below = blocks.filter(block => block !== caption && block.role !== "figure-caption" && block.y >= caption.bottom - bodySize * .2);
   const overlapsColumn = block => horizontalOverlap(left, right, block) >= Math.min(right - left, block.width) * .2;
   const nextNarrative = below.filter(block => overlapsColumn(block) && block.role === "body" && looksLikeNarrativeBlock(block)).sort((a, b) => a.y - b.y)[0];
-  const lowerLimit = Math.min(viewport.height * .95, nextNarrative ? nextNarrative.y - bodySize * .55 : caption.bottom + viewport.height * .38);
-  const tableBlocks = below.filter(block => block.y < lowerLimit && overlapsColumn(block) && !looksLikeNarrativeBlock(block));
+  const pageBottom = viewport.height * .95;
+  let lowerLimit = Math.min(pageBottom, nextNarrative ? nextNarrative.y - bodySize * .55 : pageBottom);
+  const tableBlocks = below.filter(block => block.y < lowerLimit && !isPeripheralBlock(block) && !looksLikeNarrativeBlock(block));
   if (tableBlocks.length) {
     left = Math.max(viewport.width * .025, Math.min(left, ...tableBlocks.map(block => block.x - padding * .45)));
     right = Math.min(viewport.width * .975, Math.max(right, ...tableBlocks.map(block => block.right + padding * .45)));
   }
   const top = Math.max(caption.bottom + bodySize * .15, caption.y + bodySize);
+  const parallelNarrative = below.some(block => block.y < lowerLimit
+    && block.bottom > top
+    && block.role === "body"
+    && looksLikeNarrativeBlock(block)
+    && isOutsideColumn(initialLeft, initialRight, block));
+  const tableSpan = tableBlocks.length
+    ? Math.max(...tableBlocks.map(block => block.right)) - Math.min(...tableBlocks.map(block => block.x))
+    : 0;
+  const likelyFullWidth = tableSpan >= viewport.width * .58
+    || (!parallelNarrative && (caption.width >= viewport.width * .4 || caption.text.length >= 48));
+  if (likelyFullWidth) {
+    left = Math.min(left, viewport.width * .025);
+    right = Math.max(right, viewport.width * .975);
+  }
+  if (!nextNarrative && tableBlocks.length >= 3) {
+    const contentBottom = Math.max(...tableBlocks.map(block => block.bottom));
+    if (contentBottom < pageBottom - bodySize * 3) {
+      lowerLimit = Math.min(pageBottom, contentBottom + padding * 1.4);
+    }
+  }
   // Numeric-only PDF table rows are often omitted from the text block list. Cropping
   // through the next narrative block preserves the complete rendered table.
   const bottom = lowerLimit;
@@ -77,8 +108,10 @@ function detectTableRegion(caption, blocks, viewport, bodySize) {
 function detectFigureRegion(caption, blocks, viewport, bodySize) {
   const spanning = caption.width > viewport.width * .55;
   const padding = bodySize * (spanning ? 1.2 : .8);
-  const left = Math.max(0, spanning ? Math.min(caption.x - padding, viewport.width * .045) : caption.x - padding);
-  const right = Math.min(viewport.width, spanning ? Math.max(caption.right + padding, viewport.width * .955) : caption.right + padding);
+  let left = Math.max(0, spanning ? Math.min(caption.x - padding, viewport.width * .045) : caption.x - padding);
+  let right = Math.min(viewport.width, spanning ? Math.max(caption.right + padding, viewport.width * .955) : caption.right + padding);
+  const initialLeft = left;
+  const initialRight = right;
   const narrative = blocks.filter(block => {
     if (block === caption || block.bottom >= caption.y - bodySize * .7 || block.role === "figure-caption" || block.role === "caption") return false;
     const overlap = horizontalOverlap(left, right, block);
@@ -92,6 +125,31 @@ function detectFigureRegion(caption, blocks, viewport, bodySize) {
   // every such figure to the same fixed fraction of the page.
   let top = previous ? previous.bottom + bodySize * .9 : pageTopMargin;
   top = Math.max(8, Math.min(top, caption.y - bodySize * 3));
+  const parallelNarrative = blocks.some(block => block !== caption
+    && block.y < caption.y - bodySize * .7
+    && block.bottom > top + bodySize * .2
+    && block.role === "body"
+    && looksLikeNarrativeBlock(block)
+    && isOutsideColumn(initialLeft, initialRight, block));
+  const visualBlocks = blocks.filter(block => block !== caption
+    && block.y < caption.y
+    && block.bottom > top
+    && block.role !== "figure-caption"
+    && !isPeripheralBlock(block)
+    && !looksLikeNarrativeBlock(block));
+  const visualSpan = visualBlocks.length
+    ? Math.max(...visualBlocks.map(block => block.right)) - Math.min(...visualBlocks.map(block => block.x))
+    : 0;
+  const likelyFullWidth = spanning
+    || visualSpan >= viewport.width * .58
+    || (!parallelNarrative && (caption.width >= viewport.width * .34 || caption.text.length >= 48));
+  if (likelyFullWidth) {
+    left = Math.min(left, viewport.width * .045);
+    right = Math.max(right, viewport.width * .955);
+  } else if (visualBlocks.length) {
+    left = Math.max(0, Math.min(left, ...visualBlocks.map(block => block.x - padding * .4)));
+    right = Math.min(viewport.width, Math.max(right, ...visualBlocks.map(block => block.right + padding * .4)));
+  }
   const region = { kind: "figure", x: left, y: top, width: right - left, height: caption.y - top - bodySize * .35, caption, dataUrl: "" };
   return region.width >= viewport.width * .2 && region.height >= bodySize * 4 ? region : null;
 }

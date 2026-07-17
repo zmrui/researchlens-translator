@@ -1,13 +1,28 @@
 {
   "manifest_version": 3,
   "name": "科研译镜",
-  "version": "1.1.11",
-  "version_name": "1.1.11",
+  "version": "1.1.12",
+  "version_name": "1.1.12",
   "description": "使用自定义 AI API 覆盖翻译科研网页，并提供可切换原文的 PDF 翻译阅读器。",
   "permissions": ["storage", "activeTab", "scripting", "tabs", "contextMenus", "declarativeNetRequestWithHostAccess"],
   "host_permissions": ["<all_urls>"],
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "background": { "service_worker": "background.js", "type": "module" },
-  "action": { "default_popup": "popup.html", "default_title": "科研译镜" },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "科研译镜",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
   "options_page": "options.html",
   "content_scripts": [
     {

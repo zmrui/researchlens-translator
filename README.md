@@ -1,6 +1,6 @@
 # 科研译镜（ResearchLens Translator）
 
-[![Version](https://img.shields.io/badge/version-1.1.11-0f766e)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.1.12-0f766e)](CHANGELOG.md)
 [![Tests](https://github.com/wyh2501829039-maker/researchlens-translator/actions/workflows/test.yml/badge.svg)](https://github.com/wyh2501829039-maker/researchlens-translator/actions/workflows/test.yml)
 [![GitHub Release](https://img.shields.io/github/v/release/wyh2501829039-maker/researchlens-translator?display_name=tag&sort=semver)](https://github.com/wyh2501829039-maker/researchlens-translator/releases/latest)
 [![Manifest V3](https://img.shields.io/badge/Chrome%20Extension-Manifest%20V3-4285F4)](manifest.json)
@@ -15,7 +15,7 @@
 
 > ResearchLens Translator is an open-source Chrome/Edge extension for translating scientific webpages and rebuilding figure-aware PDF translations with your own AI API.
 
-[功能总览](#功能总览) · [安装](#安装) · [配置 API](#配置-api) · [使用方法](#使用方法) · [权限与隐私](#权限与隐私) · [开发与贡献](#开发与贡献) · [版本记录](CHANGELOG.md)
+[中文说明](#功能总览) · [English](#english) · [安装](#安装) · [配置 API](#配置-api) · [使用方法](#使用方法) · [权限与隐私](#权限与隐私) · [开发记录](docs/development-history.md) · [版本记录](CHANGELOG.md)
 
 ## 界面与工作方式
 
@@ -48,7 +48,7 @@ PDF 文件在浏览器本地解析；只有识别出的文字会发送到你所�
 - **Prompt 完全可编辑**：在设置页维护自己的研究方向、术语表与翻译风格。
 - **可视化术语表**：逐条添加、编辑或删除术语，支持 JSON/CSV 导入导出，并内置 30 条锂/钠电池常用预置。
 - **保护科研符号**：要求模型保留化学式、价态、晶面、空间群、单位、图表编号和专业缩写。
-- **自带 PDF 阅读器**：支持在线 PDF 和本地 PDF，并提供原文、覆盖译文、双栏对照三种模式。
+- **自带 PDF 阅读器**：支持在线 PDF 和本地 PDF，并提供原文、覆盖译文、纯译文、双栏对照四种模式。
 - **登录态 PDF 读取**：在线 PDF 优先携带浏览器现有登录状态读取；出版商仍拦截时可直接选择已下载文件。
 - **PDF 阅读工具**：支持目录、上一页/下一页、页码跳转、50%–200% 缩放、适合宽度以及原文/译文统一搜索。
 - **翻译任务控制**：翻译前估算字符、批次和 Token，翻译中显示页数/段落进度，并支持暂停、继续、取消和失败部分重试。
@@ -131,7 +131,7 @@ O3、P2、P3 等堆垛类型保持原样，材料化学式不得改写。
 - 网页划词：选中一段文字 → 点击旁边的小“译”按钮；也可右键选择“使用科研译镜翻译选中文字”。
 - 切换原文：点击“显示原文/显示译文”，或按 `Alt+T`。
 - 在线 PDF：在 PDF 标签页中点击扩展图标 → “在 PDF 翻译阅读器中打开” → “翻译 PDF”。
-- 本地 PDF：打开扩展的 PDF 阅读器 → “本地 PDF”。
+- 本地 PDF：用 Edge 打开 PDF 后点击扩展图标 → “在 PDF 翻译阅读器中打开”。首次使用需在 `edge://extensions` → 科研译镜 →“详细信息”中开启“允许访问文件 URL”；若未开启，也可进入阅读器后点击“本地 PDF”重新选择文件。
 - PDF 导航：使用第二行工具栏浏览目录、跳页、缩放或按 `Ctrl+F` 搜索；搜索范围同时包含原文和已生成译文。
 - 翻译任务：右上角任务面板显示预计用量和实时进度；“暂停”会在当前批次完成后停止发送，“取消”会保留已经完成的译文，之后点击“继续翻译 PDF”即可断点续译。
 - 重新打开同一篇论文：阅读器会根据正文内容而不是只根据下载文件的原始字节识别缓存；若显示“已恢复”，可直接继续阅读或继续翻译。若 Prompt、模型或术语表已经变化，会提示为了避免混用而未恢复旧译文。
@@ -162,7 +162,7 @@ Wiley、ScienceDirect 等网站打开的 `/epdf/` 页面有时是 HTML 阅读器
 
 ## 权限与隐私
 
-扩展申请 `<all_urls>` 权限，是为了读取用户主动翻译的网页正文、访问用户指定的 PDF 链接，并向用户填写的 API 地址发送请求。扩展不会自动翻译或上传页面。
+扩展申请 `<all_urls>` 权限，是为了读取用户主动翻译的网页正文、访问用户指定的在线或本地 PDF，并向用户填写的 API 地址发送请求。Edge 默认不会把本地文件访问权自动交给扩展，只有用户在扩展详情中主动开启“允许访问文件 URL”后，科研译镜才能从当前 `file://` PDF 标签页读取文件；PDF 仍只在本机解析，不会上传给翻译 API。扩展不会自动翻译或上传页面。
 
 只有在用户主动点击翻译时，识别出的网页文字或 PDF 文字层才会发送到所配置的 API。PDF 文件本身不会发送给模型；纯译文中的图片由浏览器在本机从已渲染页面裁取。完整说明见 [PRIVACY.md](PRIVACY.md)。
 
@@ -179,8 +179,114 @@ Wiley、ScienceDirect 等网站打开的 `/epdf/` 页面有时是 HTML 阅读器
 
 项目使用原生 JavaScript、Manifest V3 和 PDF.js，无需打包器。安装 Node.js 20 或更高版本后，可运行 `node scripts/run-tests.mjs` 执行全部自动化测试。GitHub Actions 会对每次 Push 和 Pull Request 运行同一套测试。
 
-欢迎贡献新的科研术语、语言预设、网站适配和 OCR 方案。提交前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)；安全问题请按 [SECURITY.md](SECURITY.md) 私下报告。
+欢迎贡献新的科研术语、语言预设、网站适配和 OCR 方案。项目从需求原型到当前版本的反馈与修复脉络见 [开发记录](docs/development-history.md)。提交前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)；安全问题请按 [SECURITY.md](SECURITY.md) 私下报告。
 
 ## 开源许可
 
 本项目使用 [MIT License](LICENSE)。内置 PDF.js 的许可文本保存在 `vendor/LICENSE-PDFJS`。
+
+---
+
+<a id="english"></a>
+
+# English
+
+ResearchLens Translator is an open-source Chrome/Edge extension for reading and translating scientific literature with your own AI API. It can translate webpages in place, switch back to the source text at any time, and rebuild online or local PDFs into a figure-aware reading view.
+
+The project was originally designed for lithium-ion batteries, sodium-ion batteries, electrochemistry, and energy-materials papers. Its prompt, glossary, provider, model, and target language are fully editable, so it can also be adapted to other research fields.
+
+[Overview](#overview) · [Key features](#key-features) · [Installation](#installation) · [API setup](#api-setup) · [Usage](#usage) · [Permissions and privacy](#permissions-and-privacy) · [Limitations](#limitations) · [Development](#development)
+
+## Overview
+
+| Scenario | Main capabilities | Result |
+| --- | --- | --- |
+| Scientific webpages | In-place full-page translation, selection translation, `Alt+T` source toggle | Preserves page structure while skipping formulas, code, inputs, and hidden elements |
+| Online and local PDFs | Local PDF.js parsing, two-column reconstruction, section and paragraph ordering | Original, overlay, translation-only, and bilingual reading modes |
+| Figure-heavy papers | Figure, Scheme, Table, and Supporting Information detection | Keeps original figures and tables in the translated reading view |
+| Long documents | Numbered batches, untranslated-output detection, fallbacks, and targeted retries | Saves completed blocks immediately without retranslating successful content |
+| Scientific typography | Formula subscripts, ion charges, unit exponents, headings, captions, and references | Maintains distinct semantic and visual levels |
+| Customization | Editable prompt, JSON/CSV glossary, 19 provider presets, custom provider support | Works with multiple fields, target languages, cloud APIs, and local models |
+| Reading workflow | Outline, page navigation, zoom, search, linked sentence highlighting, annotations, PDF export | Supports resumable translation and image-preserving translated PDF output |
+| Privacy and cache | Direct API access, IndexedDB, optional authorized cache directory | PDF binaries and images stay local; only extracted text selected for translation is sent to the configured API |
+
+The extension uses native JavaScript, Manifest V3, and PDF.js. It has no build step and does not require a relay server.
+
+## Key features
+
+- Translate a scientific webpage directly in its original layout and switch between source and translation.
+- Translate selected webpage text from a floating action or the context menu.
+- Use a built-in PDF reader for online URLs and local `file://` PDFs.
+- Reconstruct two-column papers and preserve titles, body text, captions, metadata, references, figures, and tables.
+- Read in original, overlay, translation-only, or side-by-side bilingual mode.
+- Link source and translated sentences in both directions without extra API calls.
+- Pause, resume, cancel, or retry only failed PDF blocks while retaining completed translations.
+- Restore translations, annotations, reading mode, zoom, and scroll position from a local cache.
+- Search source and translated text, navigate by outline/page, and export an A4 translation-only PDF with figures and highlights.
+- Protect chemical formulas, oxidation states, Miller indices, space groups, units, figure numbers, and scientific abbreviations.
+- Import or export a visual JSON/CSV glossary and edit the full research translation prompt.
+- Use presets for mainstream Chinese and international APIs, OpenAI-compatible services, Ollama, LM Studio, or a custom endpoint.
+
+## Installation
+
+### Install from a GitHub Release
+
+1. Download the latest ZIP from [GitHub Releases](https://github.com/wyh2501829039-maker/researchlens-translator/releases/latest) and extract it.
+2. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge.
+3. Enable **Developer mode**.
+4. Select **Load unpacked** and choose the extracted folder.
+
+### Install from source
+
+Clone or download this repository, then load the repository root as an unpacked extension. No compilation or packaging step is required.
+
+When updating an existing development-mode installation, overwrite the files in the folder already loaded by the browser and click **Reload** on the extensions page. Keeping the same extension path preserves local API settings, translations, and annotations.
+
+## API setup
+
+Open the extension popup and select **API and terminology settings**. Choose a provider preset, enter its API key when required, verify the editable endpoint and model, and run the connection test.
+
+The default preset targets DeepSeek. ResearchLens also includes presets for Alibaba Cloud Model Studio/Qwen, Kimi, Zhipu GLM, Volcano Engine/Doubao, Tencent Hunyuan, Baidu Qianfan, MiniMax, SiliconFlow, 302.AI, OpenAI, Anthropic Claude, Google Gemini, xAI Grok, Mistral, OpenRouter, Ollama, and LM Studio, plus a custom provider.
+
+API services and model names change over time. Endpoint and model fields therefore remain editable. The user is responsible for the selected provider's availability, pricing, data policy, and account permissions.
+
+## Usage
+
+- **Webpage:** open the extension popup and select **Translate current webpage**.
+- **Selected text:** select text and use the nearby translate action or the **Translate selected text with ResearchLens** context-menu item.
+- **Toggle source:** use the popup buttons or press `Alt+T`.
+- **Online PDF:** open the PDF tab, select **Open in PDF translation reader**, then select **Translate PDF**.
+- **Local PDF in Edge:** open the local PDF, open the ResearchLens popup, and select **Open in PDF translation reader**. On first use, open `edge://extensions` → ResearchLens Translator → **Details** and enable **Allow access to file URLs**.
+- **Local PDF fallback:** if file-URL access is disabled, open the reader and select **Local PDF** to choose the file manually.
+- **Bilingual review:** select text on either side to highlight and center the corresponding sentence on the other side.
+- **Annotations and export:** highlight translated text, then use **Export translation-only PDF** and save through the browser print dialog.
+
+PDFs are parsed in the browser. Only extracted text blocks selected for translation are sent to the configured API. The PDF binary, rendered pages, figures, and tables are not sent to the translation model.
+
+## Permissions and privacy
+
+The extension requests `<all_urls>` so it can read webpages explicitly selected by the user, retrieve user-selected online or local PDFs, and contact the API endpoint configured by the user. It does not translate pages automatically.
+
+Edge requires users to opt in separately before an extension can read `file://` URLs. Without that permission, ResearchLens offers the browser's normal local file picker instead. Local PDF parsing and figure extraction remain on the user's device.
+
+Translation sessions and annotations are stored locally. An optional user-authorized directory can hold restorable JSON cache copies. API keys remain in extension storage. See [PRIVACY.md](PRIVACY.md) for the complete policy.
+
+## Limitations
+
+- Scanned PDFs without a text layer are not supported because this version does not include OCR.
+- Some publishers block cross-origin PDF retrieval or require institutional login/human verification. Downloading the PDF and opening it locally is the most reliable fallback.
+- Dynamic single-page applications may require translation to be started again after replacing their main content.
+- Installation currently uses browser developer mode; the extension is not yet distributed through the Chrome Web Store or Microsoft Edge Add-ons.
+- Never include real API keys, private papers, or unpublished research data in public GitHub issues.
+
+## Development
+
+Install Node.js 20 or newer and run:
+
+```bash
+node scripts/run-tests.mjs
+```
+
+The same test suite runs in GitHub Actions for pushes and pull requests. Contributions for scientific terminology, languages, publisher compatibility, accessibility, and OCR are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before contributing and use the private process in [SECURITY.md](SECURITY.md) for security reports.
+
+ResearchLens Translator is released under the [MIT License](LICENSE). The bundled PDF.js license is available at `vendor/LICENSE-PDFJS`.

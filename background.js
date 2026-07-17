@@ -82,7 +82,8 @@ const MAX_DISCOVERY_HTML_BYTES = 2 * 1024 * 1024;
 
 async function fetchPdfForViewer(url) {
   const source = new URL(String(url));
-  if (!/^https?:$/.test(source.protocol)) throw new Error("只支持 HTTP/HTTPS 论文地址");
+  if (source.protocol === "file:") return fetchLocalPdfForViewer(source);
+  if (!/^https?:$/.test(source.protocol)) throw new Error("只支持 HTTP/HTTPS 论文地址或本地 PDF 文件");
   const queue = uniqueUrls([source.href, ...publisherPdfCandidates(source)]);
   const visited = new Set();
   const failures = [];
@@ -150,6 +151,37 @@ async function fetchPdfForViewer(url) {
   } finally {
     await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [PDF_HEADER_RULE_ID] }).catch(() => {});
   }
+}
+
+async function fetchLocalPdfForViewer(source) {
+  const allowed = await chrome.extension.isAllowedFileSchemeAccess();
+  if (!allowed) {
+    const error = new Error("尚未允许科研译镜读取本地文件。请在 Edge 扩展管理 → 科研译镜 → 详细信息中开启“允许访问文件 URL”，或点击阅读器顶部的“本地 PDF”手动选择文件。");
+    error.code = "LOCAL_FILE_ACCESS_DENIED";
+    throw error;
+  }
+  let response;
+  try {
+    response = await fetch(source.href, { method: "GET", cache: "no-store" });
+  } catch {
+    const error = new Error("无法读取这个本地 PDF。请确认文件仍在原位置，或点击阅读器顶部的“本地 PDF”重新选择文件。");
+    error.code = "LOCAL_FILE_READ_FAILED";
+    throw error;
+  }
+  if (!response.ok) {
+    const error = new Error(`无法读取这个本地 PDF（${response.status || "文件访问失败"}）。`);
+    error.code = "LOCAL_FILE_READ_FAILED";
+    throw error;
+  }
+  const data = await response.arrayBuffer();
+  if (!hasPdfHeader(data)) {
+    const error = new Error("当前本地文件不是有效的 PDF，或文件已经损坏。");
+    error.code = "INVALID_LOCAL_PDF";
+    throw error;
+  }
+  const key = `pdf-${Date.now()}-${crypto.randomUUID()}`;
+  await putPdfCache(key, data, source.href);
+  return { key, size: data.byteLength, finalUrl: source.href, sourceUrl: source.href, attempts: 1, local: true };
 }
 
 async function fetchPdfThroughPublisherPage(pdfUrl, sourceUrl) {

@@ -25,10 +25,12 @@ let searchTimer;
 let paneScrollFrame;
 let sourceSelectionDrag=null;
 const queryUrl = new URLSearchParams(location.search).get("url");
+const queryLocalMode = new URLSearchParams(location.search).get("local");
 updateToolbarHeight();
 new ResizeObserver(updateToolbarHeight).observe(document.querySelector(".toolbar"));
 new ResizeObserver(updateToolbarHeight).observe($("reader-tools"));
 if (queryUrl) { $("url").value = queryUrl; openPdf(queryUrl); }
+else if (queryLocalMode === "select") notice("请点击工具栏中的“本地 PDF”，重新选择要翻译的文件。若想以后从 Edge 当前 PDF 一键打开，请在扩展详情中开启“允许访问文件 URL”。", false, true);
 
 $("open").onclick = () => openPdf($("url").value.trim());
 $("url").onkeydown = event => { if (event.key === "Enter") $("open").click(); };
@@ -378,7 +380,7 @@ async function retryFailedTranslation(){
 
 function showPdfFallback(reason) {
   const error=reason instanceof Error?reason:new Error(String(reason||"无法读取在线 PDF"));
-  notice("自动解析或在线读取未成功，可改用下方的本地文件方式。", true, true);
+  notice(error.code==="LOCAL_FILE_ACCESS_DENIED"?"尚未取得本地文件访问权，可开启权限或重新选择文件。":"自动解析或读取未成功，可改用下方的本地文件方式。", true, true);
   $("fallback-message").textContent = error.message;
   state.publisherArticleUrl=error.articleUrl||"";
   $("open-publisher-page").hidden=error.code!=="PUBLISHER_CHALLENGE"||!state.publisherArticleUrl;

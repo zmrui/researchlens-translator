@@ -31,6 +31,7 @@ function loadBackground() {
     isSourcePreservingContent: (source, context = {}) => context.role !== "figure-caption" && /(?:correspondence|corresponding author|e-?mail|orcid)/i.test(String(source)) && /@|https?:\/\//i.test(String(source)),
     chrome: {
       runtime: { id: "test-extension", onInstalled: noopEvent, onMessage: noopEvent },
+      extension: { isAllowedFileSchemeAccess: async () => true },
       commands: { onCommand: noopEvent },
       contextMenus: {
         removeAll: async () => {},
@@ -85,6 +86,28 @@ test("recognizes a PDF header within the first kilobyte", () => {
   const bytes = new TextEncoder().encode("\n%PDF-1.7\n");
   assert.equal(bg.hasPdfHeader(bytes.buffer), true);
   assert.equal(bg.hasPdfHeader(new TextEncoder().encode("<html></html>").buffer), false);
+});
+
+test("reads an allowed local PDF into the viewer cache", async () => {
+  const bg = loadBackground();
+  const data = new TextEncoder().encode("%PDF-1.7\nlocal").buffer;
+  let cached;
+  bg.fetch = async url => ({ ok: true, status: 200, url, arrayBuffer: async () => data });
+  bg.putPdfCache = async (key, value, url) => { cached = { key, value, url }; };
+
+  const result = await bg.fetchPdfForViewer("file:///C:/Papers/example.pdf");
+  assert.equal(result.local, true);
+  assert.equal(result.finalUrl, "file:///C:/Papers/example.pdf");
+  assert.equal(cached.value.byteLength, data.byteLength);
+});
+
+test("explains how to enable local file access when Edge blocks it", async () => {
+  const bg = loadBackground();
+  bg.chrome.extension.isAllowedFileSchemeAccess = async () => false;
+  await assert.rejects(
+    bg.fetchPdfForViewer("file:///C:/Papers/example.pdf"),
+    error => error.code === "LOCAL_FILE_ACCESS_DENIED" && /允许访问文件 URL/.test(error.message)
+  );
 });
 
 test("resolves an enhanced-reader HTML shell to the next PDF candidate", async () => {

@@ -13,6 +13,7 @@ test("provides a pure-translation PDF export button and print stylesheet", () =>
   const manifest=fs.readFileSync(path.join(root,"manifest.json"),"utf8");
   const options=fs.readFileSync(path.join(root,"options.html"),"utf8");
   const optionsScript=fs.readFileSync(path.join(root,"options.js"),"utf8");
+  const popup=fs.readFileSync(path.join(root,"popup.js"),"utf8");
   assert.match(html,/id="export-pdf"[^>]*>导出纯译文 PDF</);
   assert.match(html,/id="mark-highlight"[^>]*>标记高亮</);
   assert.match(html,/id="erase-highlight"[^>]*>擦除高亮</);
@@ -91,4 +92,7 @@ test("provides a pure-translation PDF export button and print stylesheet", () =>
   assert.match(optionsScript,/chooseCacheDirectory/);
   assert.match(optionsScript,/syncInternalTranslationSessions/);
   assert.match(script,/putExternalTranslationSession\(record\)/);
+  assert.match(popup,/function isLocalPdf\(value\)/);
+  assert.match(popup,/chrome\.extension\.isAllowedFileSchemeAccess\(\)/);
+  assert.match(background,/async function fetchLocalPdfForViewer\(source\)/);
 });
