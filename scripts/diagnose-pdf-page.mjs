@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { buildTextBlocks } from "../pdf-layout.mjs";
-import { detectVisualRegions } from "../pdf-visual-regions.mjs";
+import { buildPageBlocks, detectVisualRegions } from "../pdf-visual-regions.mjs";
 
 const require = createRequire(import.meta.url);
 const { DOMMatrix, ImageData, Path2D } = require("@napi-rs/canvas");
@@ -24,8 +23,7 @@ if (!pdfPath) {
   const page = await document.getPage(pageNumber);
   const base = page.getViewport({ scale: 1 });
   const viewport = page.getViewport({ scale: Math.min(1.55, 980 / base.width) });
-  const content = await page.getTextContent();
-  const blocks = buildTextBlocks(content.items, viewport);
+  const blocks = await buildPageBlocks(page, viewport, pdfjs);
   const bodySizes = blocks.filter(block => block.role === "body").map(block => block.fontSize).sort((a, b) => a - b);
   const bodySize = bodySizes.length ? bodySizes[Math.floor(bodySizes.length / 2)] : 10;
   const regions = detectVisualRegions(blocks, viewport, bodySize);

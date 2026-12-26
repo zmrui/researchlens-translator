@@ -33,14 +33,25 @@ function weightedMedian(items) {
   return values.at(-1).value;
 }
 
-const FIGURE_CAPTION_PATTERN = /^(?:(?:supplementary|supporting)\s+)?(?:fig(?:ure)?\.?|scheme|table|图|表)\s*(?:s(?:upp(?:lementary)?)?[\s.-]*)?[\d一二三四五六七八九十]+[a-z]?(?:[-–]\d+)?(?:[.:：、|\s]|$)/i;
+const FIGURE_CAPTION_PATTERN = /^(?:(?:supplementary|supporting)\s+)?(fig(?:ure)?\.?|scheme|table|图|表)\s*(?:s(?:upp(?:lementary)?)?[\s.-]*)?(?:[\d一二三四五六七八九十]+[a-z]?(?:[-–]\d+)?|[IVX]+)(?=[.:：、|\s]|$)/i;
+
+function captionLabel(text) {
+  const value = String(text || "").trim();
+  const match = value.match(FIGURE_CAPTION_PATTERN);
+  if (!match) return "";
+  // A sentence citing a figure can start a paragraph just like a caption.
+  // Keep explicit separators and bare labels, including split Wiley captions.
+  const tail = value.slice(match[0].length).trimStart();
+  if (/^(?:shows?|illustrates?|presents?|compares?|summari[sz]es?|lists?|reports?|depicts?|demonstrates?|provides?|describes?|gives?|displays?|plots?|reveals?|indicates?|contains?|highlights?|explains?|is|was|has|also|and|in|above|below)\b/i.test(tail)) return "";
+  return match[1];
+}
 
 export function isFigureCaptionText(text) {
-  return FIGURE_CAPTION_PATTERN.test(String(text || "").trim());
+  return Boolean(captionLabel(text));
 }
 
 export function isTableCaptionText(text) {
-  return /^(?:(?:supplementary|supporting)\s+)?(?:table|表)\s*(?:s(?:upp(?:lementary)?)?[\s.-]*)?[\d一二三四五六七八九十]+[a-z]?(?:[-–]\d+)?(?:[.:：、|\s]|$)/i.test(String(text || "").trim());
+  return /^(?:table|表)$/i.test(captionLabel(text));
 }
 
 function looksLikeTableGridBlock(block) {
@@ -48,7 +59,7 @@ function looksLikeTableGridBlock(block) {
   const segmentCount = Math.max(0, ...(block?.lines || []).map(line => line.segments?.length || 0));
   const numericCells = text.match(/(?:^|\s)[−+]?\d+(?:\.\d+)?(?:\s*±\s*\d+(?:\.\d+)?)?(?=\s|$|%)/g) || [];
   const headerCells = text.match(/\b(?:Jsc|Voc|PCE|FF|CE|EE|Rct|Rs|capacity|voltage|current|sample|entry|yield|selectivity)\b/gi) || [];
-  const unitCells = text.match(/(?:mA|mAh|V|A|Ω|ohm|cm|g|kg|mol|wt|at)\s*(?:cm|g|kg|mol)?\s*[−-]?\d*|%/gi) || [];
+  const unitCells = text.match(/\b(?:mAh?|ohm|cm|g|kg|mol|wt)\b|\([AV]\)|[Ω%]/gi) || [];
   return segmentCount >= 3 && (numericCells.length >= 2 || headerCells.length >= 2 || unitCells.length >= 2);
 }
 
@@ -77,9 +88,25 @@ function looksLikeCompactTitleHeading(block, bodySize) {
   return titleWords.length / significant.length >= .65;
 }
 
+// Detect headings while line boundaries still exist. In IEEE layouts the
+// subsection and the paragraphs on both sides often use the same point size.
+function sectionLineLevel(text) {
+  if (/^(?:abstract|introduction|methods?|results?(?: and discussion)?|discussion|conclusions?|acknowledg(?:e)?ments?|references|bibliography)$/i.test(text)) return 2;
+  const match = text.match(/^([A-Z]\.|[IVX]{2,6}\.|S\d+\.?|\d+(?:\.\d+)+\.?|\d+\.)\s+([A-Z][^.!;]{2,130})$/);
+  if (!match || isReferenceEntryStart(text)) return 0;
+  const label = match[1].replace(/\.$/, ""), title = match[2];
+  if (/[,，]$|\bet al\b/.test(title) || /^[A-Z][a-z'’-]+,/.test(title)) return 0;
+  if (/^\d/.test(label) && /^(?:V|mV|K|Hz|MHz|GHz|MB|GB|MPa|A|mA)\s/.test(title)) return 0;
+  if (/^[IVX]+$/.test(label)) return 2;
+  if (/^[A-Z]$/.test(label)) return 3;
+  return label.includes(".") ? 3 : 2;
+}
+
 function semanticHeadingLevel(text) {
   const value=String(text||"").trim();
   if(isReferenceEntryStart(value))return 0;
+  const section = sectionLineLevel(value);
+  if (section) return section;
   const numbered=value.match(/^(S?\d+(?:\.\d+)*\.?)\s+/i);
   if(numbered){
     if(/^S/i.test(numbered[1]))return 2;
@@ -112,6 +139,7 @@ function tokenFromItem(item, viewport) {
     y: baseline - fontSize,
     bottom: baseline + fontSize * 0.12,
     fontSize,
+    fontName: item.fontName,
     hasEOL: Boolean(item.hasEOL)
   };
 }
@@ -192,7 +220,8 @@ function splitBandIntoLines(tokens, pageWidth) {
     const gap = token.x - right;
     const projectedWidth = current.length ? token.right - current[0].x : token.width;
     const splitGap = Math.max(12, typicalSize * 1.65);
-    const forcedByWidth = current.length && projectedWidth > pageWidth * 0.62 && gap > typicalSize * 0.7;
+    const crossesGutter = right <= pageWidth / 2 && token.x >= pageWidth / 2;
+    const forcedByWidth = current.length && (projectedWidth > pageWidth * 0.62 || crossesGutter) && gap > typicalSize * 0.7;
     const previousEnded = current.at(-1)?.hasEOL;
     if (current.length && (gap > splitGap || forcedByWidth || previousEnded)) {
       lines.push(makeLine(current));
@@ -212,6 +241,7 @@ function joinBlockText(previous, next) {
 
 function canAppend(block, line, pageWidth) {
   const last = block.lines.at(-1);
+  if (line.sectionLevel || last.sectionLevel) return false;
   const size = Math.max(6, median([last.fontSize, line.fontSize]));
   const verticalGap = line.y - last.bottom;
   if (verticalGap < -size * 0.3 || verticalGap > size * 1.05) return false;
@@ -228,10 +258,20 @@ function canAppend(block, line, pageWidth) {
     && verticalGap <= size * .65
     && !/[.!?]["')\]]?$/.test(block.text);
   if (blockSpansPage !== lineSpansPage && block.lines.length > 1 && !spanningContinuation) return false;
-  const isNewIndentedParagraph = block.lines.length >= 2
+  const sentenceEnd = /[.!?。！？]["'”’)\]]?$/.test(last.text);
+  // A hanging indent is a continuation of a bibliography entry.
+  if (/^\[\d{1,3}\]\s+[A-Z]\./.test(block.lines[0].text) || isReferenceEntryStart(block.lines[0].text)) return true;
+  const isNewIndentedParagraph = (block.lines.length >= 2 || sentenceEnd)
     && line.x > block.x + size * 0.9
     && last.x <= block.x + size * 0.45;
-  return !isNewIndentedParagraph;
+  if (isNewIndentedParagraph) return false;
+  if (sentenceEnd && Math.abs(line.x - block.x) <= size * .45 && !isFigureCaptionText(block.text)) {
+    const firstFont = line.segments[0]?.fontName;
+    const changedLead = firstFont && firstFont !== last.segments.at(-1)?.fontName
+      && /^[A-Z]/.test(line.text) && /[.:?]/.test(line.text);
+    if (verticalGap > size * .55 || (changedLead && (verticalGap > size * .22 || /^RQ\d+\s*:/.test(line.text)))) return false;
+  }
+  return true;
 }
 
 function appendLine(block, line) {
@@ -267,6 +307,7 @@ function mergeHeadingBlocks(blocks, bodySize, pageWidth) {
     const block = ordered[index];
     const next = ordered[index + 1];
     if (!blocks.includes(block) || !blocks.includes(next)) continue;
+    if (block.lines[0].sectionLevel || next.lines[0].sectionLevel) continue;
     if (block.fontSize < bodySize * 1.28 || next.fontSize < bodySize * 1.28) continue;
     const ratio = Math.max(block.fontSize, next.fontSize) / Math.max(1, Math.min(block.fontSize, next.fontSize));
     const gap = next.y - block.bottom;
@@ -384,10 +425,13 @@ function mergeFigureCaptionBlocks(blocks, bodySize, pageWidth) {
           || candidate.fontSize > Math.max(seed.fontSize * 1.18, bodySize * 1.04)) return false;
         if (sameRow) {
           const row = mergedLines.find(line => Math.abs(line.baseline - firstLine.baseline) <= Math.max(2.2, seed.fontSize * 0.4));
+          if ((row.right < pageWidth / 2 && firstLine.x > pageWidth / 2)
+            || (firstLine.right < pageWidth / 2 && row.x > pageWidth / 2)) return false;
           const gap = Math.max(0, Math.max(firstLine.x - row.right, row.x - firstLine.right));
           return gap <= Math.max(seed.fontSize * 3, pageWidth * 0.14);
         }
         const verticalGap = firstLine.y - lastLine.bottom;
+        if (isTableCaptionText(seed.text) && verticalGap > seed.fontSize && /[.!?]$/.test(mergedText)) return false;
         const maximumGap = Math.max(seed.fontSize * 2.6, bodySize * 1.9);
         if (verticalGap < -seed.fontSize * 0.25 || verticalGap > maximumGap) return false;
         const overlap = Math.max(0, Math.min(seed.right, candidate.right) - Math.max(seed.x, candidate.x));
@@ -449,6 +493,7 @@ export function buildTextBlocks(items, viewport) {
 
   const blocks = [];
   for (const line of lines) {
+    line.sectionLevel = sectionLineLevel(line.text);
     const candidates = blocks.filter(block => canAppend(block, line, viewport.width));
     candidates.sort((a, b) => {
       const aLast = a.lines.at(-1); const bLast = b.lines.at(-1);
@@ -509,11 +554,15 @@ export function sortBlocksForReading(blocks, viewport, pageNumber = 2) {
   const copy = [...blocks];
   if (pageNumber === 1) {
     const lateSection = copy.filter(block => block.role === "heading"
-      && semanticHeadingLevel(block.text) >= 2
+      && semanticHeadingLevel(block.text) === 2
+      && block.x < viewport.width / 2
       && block.y >= viewport.height * .45)
-      .sort((a, b) => b.y - a.y)[0];
+      .sort((a, b) => a.y - b.y)[0];
     if (!lateSection) return copy.sort((a, b) => a.y - b.y || a.x - b.x);
-    const prefix = copy.filter(block => block === lateSection || block.y < lateSection.y).sort((a, b) => a.y - b.y || a.x - b.x);
+    // In two-column papers the right column can start alongside the abstract
+    // and continue the paragraph at the bottom of the left column.
+    const prefix = copy.filter(block => block === lateSection || (block.y < lateSection.y
+      && (block.x < viewport.width / 2 || block.role === "metadata"))).sort((a, b) => a.y - b.y || a.x - b.x);
     const tail = copy.filter(block => !prefix.includes(block));
     const columns = tail.filter(block => block.width <= viewport.width * .68);
     const wide = tail.filter(block => !columns.includes(block)).sort((a, b) => a.y - b.y || a.x - b.x);

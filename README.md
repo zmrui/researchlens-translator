@@ -82,6 +82,14 @@ PDF 文件在浏览器本地解析；只有识别出的文字会发送到你所�
 
 克隆或下载本仓库后，直接把仓库根目录作为“已解压的扩展程序”加载即可。本项目不需要构建步骤。
 
+### 查看和清除缓存
+
+在「设置 → 文献缓存」中查看估算大小、文献记录数、临时 PDF 数和当前同步目录的副本数。不同翻译配置的记录分别计数。大小按记录内容和文件字节数估算，不含数据库开销。
+
+点击「清除所有缓存」并确认，将永久删除扩展内的文献记录（含译文、批注和阅读位置）、临时 PDF 和当前已授权目录中的缓存副本。原始 PDF、API 密钥、术语表及设置会保留。已打开的文献仍可阅读，重新打开后才会继续保存。仅清理一篇时，可使用阅读器的「清除此文献缓存」。
+
+如果当前目录缺少权限，页面会提示哪些内容未能清除。重新授权后可重试。曾经停用或换掉的目录不在清理范围内。
+
 ### 更新并保留已有缓存
 
 若之前通过开发者模式安装，请把新版本文件覆盖到原来已经加载的扩展文件夹，再到扩展管理页点击“重新加载”。不要先删除旧扩展后再从另一个新文件夹安装；浏览器会把新路径视为另一个扩展，其本地 API 设置、译文缓存和批注不会自动转移。
@@ -270,6 +278,8 @@ The extension requests `<all_urls>` so it can read webpages explicitly selected 
 Edge requires users to opt in separately before an extension can read `file://` URLs. Without that permission, ResearchLens offers the browser's normal local file picker instead. Local PDF parsing and figure extraction remain on the user's device.
 
 Translation sessions and annotations are stored locally. An optional user-authorized directory can hold restorable JSON cache copies. API keys remain in extension storage. See [PRIVACY.md](PRIVACY.md) for the complete policy.
+
+Under Settings → Document cache, review estimated usage and select **Clear all caches** to remove saved translations, annotations, reading positions, temporary PDFs and cache copies in the currently authorized directory. Reopen active documents to resume saving. Original PDFs, API keys, glossary entries, settings and previously disconnected folders are preserved.
 
 ## Limitations
 

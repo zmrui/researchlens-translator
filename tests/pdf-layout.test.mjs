@@ -122,6 +122,69 @@ test("recognizes same-size numbered SI and subsection headings semantically", ()
   assert.equal(blocks.find(block=>block.text.startsWith("S1")).headingLevel,2);
 });
 
+test("keeps a same-size IEEE subsection separate from paragraphs on both sides", () => {
+  const blocks = buildTextBlocks([
+    item("A smaller sampling budget limited PCC-", 50, 100, 242),
+    item("Vivace to 24 candidates.", 50, 112, 100),
+    item("B. Comparisons within each dataset", 50, 131, 150),
+    item("Our eight datasets contain 450 candidates", 60, 146, 230),
+    item("spanning five control strategies.", 50, 158, 170)
+  ], viewport);
+  assert.deepEqual(blocks.map(block => block.role), ["body", "heading", "body"]);
+  assert.equal(blocks[1].headingLevel, 3);
+  assert.equal(blocks[1].text, "B. Comparisons within each dataset");
+  assert.equal(blocks[1].y, 121);
+  assert.equal(blocks[1].width, 150);
+  assert.ok(blocks[0].bottom < blocks[1].y && blocks[1].bottom < blocks[2].y);
+  assert.ok(blocks[2].text.startsWith("Our eight datasets"));
+});
+
+test("separates consecutive section and subsection headings, including questions", () => {
+  const blocks = buildTextBlocks([
+    item("The preceding paragraph ends here.", 50, 100, 215),
+    item("III. RQ1: HOW MUCH DIVERSITY DO AVERAGES HIDE?", 55, 118, 230, 8),
+    item("A. Do candidates switch leads?", 50, 133, 170),
+    item("We use paths with a range of delays.", 60, 148, 223),
+    item("3.2. Additional measurements", 50, 164, 210),
+    item("The following paragraph stays separate.", 50, 177, 230)
+  ], viewport);
+  assert.deepEqual(blocks.map(block => block.headingLevel), [0, 2, 3, 0, 3, 0]);
+});
+
+test("keeps ordinary wraps, author initials and decimal measurements out of section headings", () => {
+  const blocks = buildTextBlocks([
+    item("These measurements were collected by", 50, 100, 220),
+    item("A. Smith, J. Lee and colleagues at", 50, 112, 220),
+    item("3.2 V under standard conditions.", 50, 124, 180),
+    item("A shorter paragraph begins below.", 50, 143, 210)
+  ], viewport);
+  assert.deepEqual(blocks.map(block => block.lines.length), [3, 1]);
+  assert.ok(blocks.every(block => block.role === "body"));
+});
+
+test("distinguishes a first-line indent from a reference hanging indent", () => {
+  const blocks = buildTextBlocks([
+    item("A paragraph with just one line.", 50, 100, 180),
+    item("Another paragraph starts here.", 60, 112, 195),
+    item("REFERENCES", 125, 130, 85),
+    item("[1] A. Smith, J. Lee, A model for", 50, 145, 230),
+    item("network testing, Journal of Science, 2025.", 68, 157, 210)
+  ], viewport);
+  assert.deepEqual(blocks.map(block => block.lines.length), [1, 1, 1, 2]);
+  assert.equal(blocks[2].headingLevel, 2);
+  assert.equal(blocks[3].role, "body");
+});
+
+test("keeps a bold run-in question attached to its answer in its own paragraph", () => {
+  const blocks = buildTextBlocks([
+    { ...item("The preceding paragraph ends here.", 50, 100, 200), fontName: "regular" },
+    { ...item("RQ1: How much diversity is hidden?", 50, 113, 195), fontName: "bold" },
+    { ...item("The measurements show a large gap.", 50, 125, 220), fontName: "regular" }
+  ], viewport);
+  assert.deepEqual(blocks.map(block => block.lines.length), [1, 2]);
+  assert.equal(blocks[1].role, "body");
+});
+
 test("keeps isolated numbered references at body size even when their PDF font is large", () => {
   const blocks=buildTextBlocks([
     item("A normal reference-list continuation establishes the body font size",50,100,430,10),
@@ -164,6 +227,39 @@ test("recognizes supporting-information figure and table numbering", () => {
   assert.equal(isFigureCaptionText("Figure-flow validation title"), false);
   assert.equal(isTableCaptionText("TABLE 2 | Photovoltaic parameters of champion PSCs"), true);
   assert.equal(isTableCaptionText("Figure 2. Cycling performance"), false);
+});
+
+test("distinguishes paragraph references from numbered captions before merging lines", () => {
+  for (const text of ["Figure 1 illustrates why this matters.", "Fig. 3 shows two paths.", "Table IV lists all results."]) {
+    assert.equal(isFigureCaptionText(text), false, text);
+  }
+  assert.ok(isFigureCaptionText("Fig. 1. Of two candidates, one leads."));
+  assert.ok(isTableCaptionText("TABLE IV MEDIAN PROFILE GAPS"));
+  assert.ok(isFigureCaptionText("Figure 1. Changes in average performance"));
+  const blocks = buildTextBlocks([
+    item("Figure 1 illustrates why this matters.", 60, 100, 200),
+    item("The following paragraph starts here.", 50, 124, 220)
+  ], viewport);
+  assert.deepEqual(blocks.map(block => block.role), ["body", "body"]);
+});
+
+test("keeps same-row text from the other column out of a figure caption", () => {
+  const blocks = buildTextBlocks([
+    item("Fig. 2. The change in profile gap", 310, 300, 230, 8),
+    item("The measurements are independent.", 50, 311, 240, 9),
+    item("across two conditions.", 310, 311, 210, 8)
+  ], viewport);
+  const caption = blocks.find(block => block.role === "figure-caption");
+  assert.equal(caption.text, "Fig. 2. The change in profile gap across two conditions.");
+  assert.ok(blocks.some(block => block.text.startsWith("The measurements")));
+});
+
+test("splits a narrow table cell from aligned prose across a column gutter", () => {
+  const blocks = buildTextBlocks([
+    { ...item("88 [79, 94]", 250, 100, 44, 8), hasEOL: false },
+    item("The adjusted gap was smaller.", 306, 100, 220)
+  ], viewport);
+  assert.ok(blocks.some(block => block.text === "The adjusted gap was smaller."));
 });
 
 test("does not merge table column headers into the translated table caption", () => {
@@ -314,4 +410,17 @@ test("orders columns below a first-page Introduction heading from left to right"
   ];
   const ordered = sortBlocksForReading(blocks, viewport, 1);
   assert.deepEqual(ordered.map(block => block.text), ["Paper title", "Introduction", "left paragraph start", "right continuation"]);
+});
+
+test("a later right-column section does not interrupt the first-page introduction", () => {
+  const blocks = buildTextBlocks([
+    item("Abstract paragraph", 50, 250, 215),
+    item("right continuation", 330, 300, 220),
+    item("I. INTRODUCTION", 100, 420, 115),
+    item("Left body paragraph.", 60, 438, 220),
+    item("II. METHODS", 390, 512, 90),
+    item("Left column ending", 60, 560, 210)
+  ], viewport);
+  assert.deepEqual(sortBlocksForReading(blocks, viewport, 1).map(block => block.text),
+    ["Abstract paragraph", "I. INTRODUCTION", "Left body paragraph.", "Left column ending", "right continuation", "II. METHODS"]);
 });

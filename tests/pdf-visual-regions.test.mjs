@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { availableOverlayHeight, detectVisualRegions } from "../pdf-visual-regions.mjs";
+import { availableOverlayHeight, buildPageBlocks, detectVisualRegions } from "../pdf-visual-regions.mjs";
 
 const viewport = { width: 600, height: 800 };
 const block = (text, x, y, width, height, role = "body") => ({ text, x, y, width, height, right: x + width, bottom: y + height, role });
@@ -125,4 +125,82 @@ test("ignores a figure in the other column when sizing an overlay", () => {
   const source = { ...block("Left-column text", 50, 100, 220, 45), lineHeight: 14 };
   const figure = { kind: "figure", x: 330, y: 150, width: 220, height: 250 };
   assert.equal(availableOverlayHeight(source, [source], [figure]), 48);
+});
+
+test("reserves whitespace before a heading without exposing the last line of body text", () => {
+  const body = { ...block("End of a paragraph.", 50, 100, 220, 50), lineHeight: 14 };
+  const heading = block("B. Comparisons within each dataset", 50, 162, 170, 11, "heading");
+  const height = availableOverlayHeight(body, [body, heading]);
+  assert.ok(body.y + height >= body.bottom + 4);
+  assert.ok(body.y + height < heading.y);
+});
+
+test("stops a table above an independent subsection heading", () => {
+  const title = block("TABLE III. Code differences", 50, 50, 240, 14, "figure-caption");
+  const cells = block("Codes and counts", 50, 84, 220, 90);
+  const heading = { ...block("B. Comparing rankings", 50, 205, 180, 12, "heading"), lines: [{sectionLevel: 3}] };
+  const [table] = detectVisualRegions([title, cells, heading], viewport, 10);
+  assert.ok(table.y + table.height < heading.y);
+  assert.equal(heading.role, "heading");
+});
+
+test("does not crop a paragraph that ends immediately above a suspected caption", () => {
+  const previous = block("An earlier paragraph discusses the advantages of measuring candidate diversity under many different conditions.", 50, 220, 240, 70);
+  const paragraph = block("For congestion control, diversity can mean that different candidates excel on different network paths.", 50, 292, 240, 80);
+  const reference = block("Figure 1 motivates a closer look at these results.", 50, 374, 240, 60, "figure-caption");
+  const blocks = [previous, paragraph, reference];
+  assert.deepEqual(detectVisualRegions(blocks, viewport, 10), []);
+  assert.equal(paragraph.role, "body");
+  assert.equal(availableOverlayHeight({ ...paragraph, lineHeight: 12 }, [reference]), 82);
+});
+
+test("separates a table and a figure next to each other even without parallel prose", () => {
+  const title = block("TABLE IV MEDIAN PROFILE GAPS UNDER TWO CONDITIONS", 50, 50, 240, 30, "figure-caption");
+  const rows = block("Dataset Reno Candidate Other", 50, 94, 80, 120);
+  const legend = block("First series", 420, 60, 90, 14);
+  const caption = block("Fig. 3. The distribution of average values across datasets.", 310, 230, 240, 50, "figure-caption");
+  const after = block("The discussion below the table reports additional data on candidate diversity and model selection.", 50, 230, 240, 80);
+  const [table, figure] = detectVisualRegions([title, rows, legend, caption, after], viewport, 10);
+  assert.equal(table.kind, "table");
+  assert.ok(table.x + table.width <= figure.x);
+  assert.equal(rows.role, "figure-content");
+  assert.equal(legend.role, "figure-content");
+  assert.equal(after.role, "body");
+});
+
+test("a paragraph starting above the table in the other column stays translatable", () => {
+  const title = block("TABLE I NETWORK TESTS WITH COMBINATIONS OF PATH PARAMETERS", 50, 90, 240, 30, "figure-caption");
+  const right = block("The right column starts above the table and continues beside its data rows throughout the experiment.", 315, 70, 230, 245);
+  const [table] = detectVisualRegions([title, right], viewport, 10);
+  assert.ok(table.x + table.width < right.x);
+  assert.equal(right.role, "body");
+});
+
+test("recovers a side caption from clipped chart text and keeps the separate legend", async () => {
+  const item = (str, x, y, width, fontName) => ({ str, transform: [10, 0, 0, 10, x, y], width, fontName, hasEOL: true });
+  const items = [
+    item("Hidden duplicate legend", 430, 150, 130, "chart"),
+    item("Fig. 1. Average utilization", 425, 150, 125, "body"),
+    item("Another chart outside the region", 40, 320, 155, "chart")
+  ];
+  const OPS = { paintFormXObjectBegin: 1, setFont: 2, paintFormXObjectEnd: 3 };
+  const Util = {
+    transform: (_, matrix) => matrix,
+    axialAlignedBoundingBox: (box, _, bounds) => Object.assign(bounds, box)
+  };
+  const page = {
+    getTextContent: async () => ({ items }),
+    getOperatorList: async () => ({
+      fnArray: [1, 2, 3, 1, 2, 3, 2],
+      argsArray: [[null, [310, 80, 420, 205]], ["chart"], null, [null, [435, 82, 540, 112]], ["chart"], null, ["body"]]
+    })
+  };
+  const view = { ...viewport, scale: 1, transform: [1, 0, 0, 1, 0, 0] };
+  const blocks = await buildPageBlocks(page, view, { OPS, Util });
+  const [figure] = detectVisualRegions(blocks, view, 10);
+  assert.equal(figure.caption.text, items[1].str);
+  assert.equal(figure.parts.length, 2);
+  assert.equal(figure.x, 310);
+  assert.equal(figure.width, 230);
+  assert.ok(blocks.some(block => block.text === items[2].str));
 });

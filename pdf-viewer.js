@@ -1,6 +1,6 @@
 import * as pdfjsLib from "./vendor/pdf.min.mjs";
-import { buildTextBlocks, sortBlocksForReading } from "./pdf-layout.mjs";
-import { availableOverlayHeight, detectVisualRegions } from "./pdf-visual-regions.mjs";
+import { sortBlocksForReading } from "./pdf-layout.mjs";
+import { availableOverlayHeight, buildPageBlocks, detectVisualRegions } from "./pdf-visual-regions.mjs";
 import { renderScientificText } from "./scientific-text.mjs";
 import { splitInlineSection } from "./section-heading.mjs";
 import { parseReferenceList } from "./reference-list.mjs";
@@ -9,6 +9,7 @@ import { estimateTranslationUsage, translationProgress } from "./translation-usa
 import { buildStableDocumentSignature, isCompatibleTranslationSession, matchCachedTranslations, sessionContentSimilarity } from "./pdf-session-cache.mjs";
 import { isLikelyUntranslated } from "./translation-quality.mjs";
 import { cleanupExternalTranslationSessions, deleteExternalDocumentSessions, getExternalTranslationSession, listExternalTranslationSessions, putExternalTranslationSession } from "./cache-directory.mjs";
+import { cacheGeneration, openPdfCache, openReaderStateDb, withCacheLock } from "./cache-store.mjs";
 pdfjsLib.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL("vendor/pdf.worker.min.mjs");
 
 const $ = id => document.getElementById(id);
@@ -71,6 +72,12 @@ window.addEventListener("scroll",()=>{scheduleSessionSave();if(state.mode!=="bil
 window.addEventListener("resize",()=>{updateToolbarHeight();if(state.zoomMode==="width")fitPageWidth();});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")flushSessionSave();});
 window.addEventListener("pagehide",flushSessionSave);
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.cacheGeneration && state.cacheKey && changes.cacheGeneration.newValue !== state.cacheGeneration) {
+    stopSessionSaving();
+    notice("缓存已清理，本页内容仍可阅读。重新打开 PDF 后恢复自动保存。",false,true);
+  }
+});
 document.addEventListener("keydown",event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="f"&&state.pages.length){event.preventDefault();$("pdf-search").focus();$("pdf-search").select();}if(event.key==="Escape"&&!$("pdf-outline").hidden)$("pdf-outline").hidden=true;});
 
 // FileReader is used instead of an object URL so PDF.js receives stable bytes.
@@ -83,6 +90,7 @@ async function openPdf(source, label = source) {
   if (!source || (source instanceof Uint8Array && !source.length)) return;
   notice("正在读取 PDF…", false, true); resetPagePanes(); clearPdfSearch(); resetTranslationTask(); $("pdf-fallback").hidden = true; state.pages = []; state.translationBodyFontSize = 0; state.documentKey=""; state.rawDocumentKey=""; state.documentKeys=[]; state.profileKey=""; state.cacheKey=""; state.cacheRestoreKind=""; state.cacheMissReason=""; state.publisherArticleUrl=""; $("open-publisher-page").hidden=true; state.currentPage=1; state.zoom=1; state.zoomMode="manual"; $("clear-cache").disabled=true; setReaderToolsEnabled(false);
   try {
+    state.cacheGeneration = await cacheGeneration();
     const pdfData = typeof source === "string" ? await fetchRemotePdf(source) : source;
     const [rawDocumentKey,profileKey,languageSettings]=await Promise.all([hashBytes(pdfData),translationProfileKey(),chrome.storage.local.get({targetLanguage:"简体中文"})]);
     state.targetLanguage=languageSettings.targetLanguage||"简体中文";
@@ -111,15 +119,6 @@ async function fetchRemotePdf(url) {
   return new Uint8Array(record.data);
 }
 
-function openPdfCache() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open("researchlens-pdf-cache", 1);
-    request.onupgradeneeded = () => request.result.createObjectStore("pdfs", { keyPath: "key" });
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error || new Error("无法打开 PDF 临时缓存"));
-  });
-}
-
 async function takePdfCache(key) {
   const db = await openPdfCache();
   try {
@@ -143,14 +142,6 @@ async function translationProfileKey(){
   const keys=["provider","apiStyle","endpoint","model","targetLanguage","prompt","glossaryTerms"];
   const settings=await chrome.storage.local.get(keys);
   return hashText(JSON.stringify(keys.map(key=>[key,settings[key]??""])));
-}
-
-function openReaderStateDb(){
-  return new Promise((resolve,reject)=>{
-    const request=indexedDB.open("researchlens-reader-state",1);
-    request.onupgradeneeded=()=>request.result.createObjectStore("sessions",{keyPath:"key"});
-    request.onsuccess=()=>resolve(request.result); request.onerror=()=>reject(request.error||new Error("无法打开阅读缓存"));
-  });
 }
 
 async function withSessionStore(mode,operation){
@@ -208,8 +199,13 @@ function serializeHighlights(){
 
 async function saveTranslationSession(){
   if(state.restoring||!state.cacheKey||!state.pages.length)return;
+  if(!state.cacheRestoreKind&&!state.pages.some(page=>page.blocks.some(block=>block.translation)))return;
+  const generation=state.cacheGeneration;
   const pages=state.pages.map(page=>page.blocks.map(block=>({source:block.text,translation:block.translation||""})));
-  await putTranslationSession({key:state.cacheKey,documentKey:state.documentKey,rawDocumentKey:state.rawDocumentKey,documentKeys:state.documentKeys,profileKey:state.profileKey,label:shortName(state.source),updatedAt:Date.now(),pages,highlights:serializeHighlights(),view:sessionViewState()});
+  const record={key:state.cacheKey,documentKey:state.documentKey,rawDocumentKey:state.rawDocumentKey,documentKeys:state.documentKeys,profileKey:state.profileKey,label:shortName(state.source),updatedAt:Date.now(),pages,highlights:serializeHighlights(),view:sessionViewState()};
+  await withCacheLock(async()=>{
+    if(generation===await cacheGeneration() && state.cacheKey===record.key)await putTranslationSession(record);
+  });
 }
 
 function scheduleSessionSave(){
@@ -228,6 +224,11 @@ async function locateTranslationSession(){
     if(session)return {session,kind:documentKey===state.documentKey?"semantic":"legacy"};
   }
   const sessions=await listTranslationSessions(),sameProfile=sessions.filter(session=>session.profileKey===state.profileKey&&session.key!==state.cacheKey);
+  // Re-segmenting headings may change both reading order and the text
+  // signature. Only reuse exact source blocks from the same PDF and profile.
+  const samePdf=sameProfile.filter(session=>session.rawDocumentKey===state.rawDocumentKey)
+    .sort((a,b)=>b.updatedAt-a.updatedAt)[0];
+  if(samePdf)return {session:samePdf,kind:"compatible"};
   let best=null;
   for(const session of sameProfile){
     const similarity=sessionContentSimilarity(state.pages,session.pages||[]);
@@ -252,7 +253,7 @@ async function restoreTranslationSession(){
     const matches=matchCachedTranslations(state.pages,session.pages||[]);
     for(const match of matches){
       const block=state.pages[match.pageIndex]?.blocks?.[match.blockIndex];
-      if(!block)continue;
+      if(!block||!isTranslatablePdfBlock(block))continue;
       if(isLikelyUntranslated(block.text,match.translation,state.targetLanguage,{role:block.role||""})){block.translation="";invalidated++;continue;}
       block.translation=match.translation;restored++;
     }
@@ -260,7 +261,7 @@ async function restoreTranslationSession(){
       if(page.blocks.some(block=>block.translation))drawTranslation(page);
     }
     if(restored||invalidated){
-      harmonizeDocumentTypography(); setMode(["original","overlay","reading","bilingual"].includes(session.view?.mode)?session.view.mode:"reading");
+      setMode(["original","overlay","reading","bilingual"].includes(session.view?.mode)?session.view.mode:"reading");
       applyCachedHighlights(session.highlights||[]); await restoreSessionView(session.view||{}); updateTranslateButton();
       const total=state.pages.flatMap(page=>page.blocks.filter(isTranslatablePdfBlock)).length;
       const prefix=kind==="semantic"?"已从本机":"已识别为同一篇论文，并从本机";
@@ -300,9 +301,18 @@ function wrapTextRange(container,start,end){
   }
 }
 
+function stopSessionSaving(){
+  clearTimeout(sessionSaveTimer);
+  state.cacheKey="";
+  $("clear-cache").disabled=true;
+}
+
 async function clearCurrentDocumentCache(){
   if(!state.documentKey)return;
-  await deleteDocumentSessions(state.documentKeys,state.pages); notice("已清除当前文献保存在本机的译文、批注和阅读位置；当前页面内容不会立即消失。",false);
+  const {documentKeys,pages}=state;
+  stopSessionSaving();
+  await withCacheLock(()=>deleteDocumentSessions(documentKeys,pages));
+  notice("已清除当前文献缓存。重新打开 PDF 后恢复自动保存。",false);
 }
 
 function updateTranslateButton(){
@@ -398,11 +408,11 @@ async function renderPage(number) {
   const translated = document.createElement("article"); translated.className = "page-translation"; translated.innerHTML = `<h3>第 ${number} 页</h3>`;
   wrap.append(canvas, selectionLayer, layer); $("source-pages").append(wrap); $("translation-pages").append(translated);
   await page.render({ canvasContext: canvas.getContext("2d"), viewport, transform: ratio === 1 ? null : [ratio,0,0,ratio,0,0] }).promise;
-  const content = await page.getTextContent(); const blocks = buildTextBlocks(content.items, viewport);
+  const blocks = await buildPageBlocks(page, viewport, pdfjsLib);
   const bodySizes=blocks.filter(block=>block.role==="body").map(block=>block.fontSize).sort((a,b)=>a-b);
   const bodyFontSize=bodySizes.length?bodySizes[Math.floor(bodySizes.length/2)]:10;
   const figureRegions=detectVisualRegions(blocks,viewport,bodyFontSize);
-  const pageState={ number, wrap, canvas, selectionLayer, layer, translated, blocks, viewport, bodyFontSize, figureRegions };
+  const pageState={ number, wrap, canvas, ratio, selectionLayer, layer, translated, blocks, viewport, bodyFontSize, figureRegions };
   state.pages.push(pageState); drawTranslation(pageState); buildSourceTextLayer(pageState);
 }
 
@@ -438,7 +448,7 @@ async function runTranslationTasks(tasks,isRetry) {
         if(!result?.retryable){fatalError=result?.error||"翻译失败";for(const remaining of queue.slice(index+1))if(remaining.batch.some(block=>!block.translation))taskState.failed.push(remaining);break;}
       }
     }
-    harmonizeDocumentTypography();setMode(state.mode);await saveTranslationSession();
+    setMode(state.mode);await saveTranslationSession();
     const progress=translationProgress(state.pages);
     if(taskState.cancelled){taskState.message="已取消，已完成译文已保存";notice("翻译已取消；已完成部分已保存在本机，下次可继续。",false,true);}
     else if(taskState.failed.length){const failedCount=taskState.failed.reduce((sum,item)=>sum+item.batch.filter(block=>!block.translation).length,0);taskState.message=fatalError?`已停止：${fatalError}`:`已完成其余内容，仍有 ${failedCount} 段待重试`;notice(`${taskState.message}。可点击“重试失败部分”。`,true,true);}
@@ -479,7 +489,9 @@ function drawTranslation(page) {
     el.style.left=`${Math.max(0,block.x-1)}px`; el.style.top=`${Math.max(0,block.y-1)}px`; el.style.width=`${Math.max(24,block.width+2)}px`; el.style.height=`${availableOverlayHeight(block,page.blocks,page.figureRegions)}px`;
     el.style.backgroundColor=sampleBackground(page.canvas,block); page.layer.append(el); overlayEntries.push({element:el,text,block});
   }
-  page.overlayEntries=overlayEntries; optimizeOverlayTypography(overlayEntries,page,state.translationBodyFontSize||0);
+  page.overlayEntries=overlayEntries;
+  page.overlayNeedsFit=overlayEntries.length>0;
+  if(state.mode==="overlay")optimizeOverlayTypography(overlayEntries,page,state.translationBodyFontSize||0);
   for(const block of sortBlocksForReading(page.blocks,page.viewport,page.number)) {
     if(!isTranslatablePdfBlock(block)) continue;
     const figureRegion=page.figureRegions.find(region=>region.caption===block);
@@ -525,11 +537,19 @@ function appendReferenceList(page,block,references){
 
 function figureDataUrl(page,region){
   if(region.dataUrl)return region.dataUrl;
-  const ratio=page.canvas.width/parseFloat(page.canvas.style.width||page.canvas.width);
-  const sx=Math.max(0,Math.floor(region.x*ratio)); const sy=Math.max(0,Math.floor(region.y*ratio));
-  const sw=Math.min(page.canvas.width-sx,Math.ceil(region.width*ratio)); const sh=Math.min(page.canvas.height-sy,Math.ceil(region.height*ratio));
-  const crop=document.createElement("canvas"); crop.width=sw; crop.height=sh;
-  crop.getContext("2d").drawImage(page.canvas,sx,sy,sw,sh,0,0,sw,sh);
+  const {canvas,ratio}=page;
+  const bounds=box=>({
+    x:Math.max(0,Math.floor(box.x*ratio)),y:Math.max(0,Math.floor(box.y*ratio)),
+    right:Math.min(canvas.width,Math.ceil((box.x+box.width)*ratio)),
+    bottom:Math.min(canvas.height,Math.ceil((box.y+box.height)*ratio))
+  });
+  const target=bounds(region);
+  const crop=document.createElement("canvas"); crop.width=target.right-target.x; crop.height=target.bottom-target.y;
+  const context=crop.getContext("2d");
+  for(const part of region.parts||[region]){
+    const {x,y,right,bottom}=bounds(part);
+    context.drawImage(canvas,x,y,right-x,bottom-y,x-target.x,y-target.y,right-x,bottom-y);
+  }
   region.dataUrl=crop.toDataURL("image/webp",.94); return region.dataUrl;
 }
 
@@ -933,17 +953,20 @@ function addHighlightRect(page,left,top,width,height){
 
 function harmonizeDocumentTypography(){
   const entries=state.pages.flatMap(page=>page.overlayEntries||[]).filter(entry=>entry.block.role==="body");
-  if(!entries.length)return;
   const sourceBase=state.bodyFontSize||10;
   const limits=entries.map(entry=>maximumFittingSize(entry,Math.max(7,sourceBase*.72),sourceBase*1.32));
   state.translationBodyFontSize=clamp(percentile(limits,.2)||sourceBase,sourceBase*.94,sourceBase*1.18);
-  for(const page of state.pages)if(page.overlayEntries?.length)optimizeOverlayTypography(page.overlayEntries,page,state.translationBodyFontSize);
+  for(const page of state.pages){
+    if(page.overlayEntries?.length)optimizeOverlayTypography(page.overlayEntries,page,state.translationBodyFontSize);
+    page.overlayNeedsFit=false;
+  }
 }
 
 function optimizeOverlayTypography(entries,page,fixedBodyBase=0){
   const sourceBase=state.bodyFontSize||page.bodyFontSize||10;
   const bodyEntries=entries.filter(entry=>entry.block.role==="body");
   for(const entry of entries){
+    entry.element.classList.remove("translation-tight","translation-sparse");
     entry.element.title=entry.block.translation;
     entry.text.style.lineHeight="1.22";
   }
@@ -1019,6 +1042,8 @@ function sampleBackground(canvas,block){
 function batches(items,limit,maxItems){const out=[];let b=[],n=0;for(const item of items){if(b.length&&(n+item.text.length>limit||b.length>=maxItems)){out.push(b);b=[];n=0}b.push(item);n+=item.text.length+8}if(b.length)out.push(b);return out}
 function setMode(mode){
   state.mode=mode;$("pages").className=`mode-${mode}`;document.body.classList.toggle("bilingual-active",mode==="bilingual");document.querySelectorAll("[data-mode]").forEach(b=>b.classList.toggle("active",b.dataset.mode===mode));
+  // A hidden source pane reports zero dimensions, so fit after making it visible.
+  if(mode==="overlay"&&state.pages.some(page=>page.overlayNeedsFit))harmonizeDocumentTypography();
   const annotationEnabled=mode==="reading"||mode==="bilingual";
   $("mark-highlight").disabled=!annotationEnabled; $("erase-highlight").disabled=!annotationEnabled;
   $("auto-locate").disabled=mode!=="bilingual";

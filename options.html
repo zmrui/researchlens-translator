@@ -13,9 +13,22 @@
 <label>目标语言<input id="targetLanguage" value="简体中文"></label>
 <label>科研翻译提示词<textarea id="prompt" rows="9"></textarea><small>可使用 <code>{targetLanguage}</code> 占位符。扩展会自动附加带唯一编号的输出协议，不需要自行编写 JSON 格式要求。</small></label>
 <section class="cache-settings" aria-labelledby="cache-settings-title">
-  <div><h2 id="cache-settings-title">文献缓存位置</h2><p id="cache-directory-status">正在读取缓存位置…</p></div>
+  <div><h2 id="cache-settings-title">文献缓存</h2><p id="cache-directory-status">正在读取缓存位置…</p></div>
   <div class="cache-directory-actions"><button id="choose-cache-directory" type="button" class="secondary">选择或更换目录</button><button id="clear-cache-directory" type="button">停用自定义目录</button></div>
-  <small>浏览器内部缓存始终保留；选择目录后会额外同步可恢复的译文、批注和阅读位置 JSON。出于浏览器隐私限制，只显示目录名，不显示完整 Windows 路径。</small>
+  <small>选择目录后，插件会额外保存一份 JSON 副本。停用或更换目录不会删除原目录中的文件。</small>
+  <div class="cache-summary">
+    <div><strong id="cache-size">正在统计缓存…</strong><p id="cache-breakdown"></p></div>
+    <button id="clear-all-cache" type="button" class="danger" disabled>清除所有缓存</button>
+  </div>
+  <p id="cache-result" role="status"></p>
+  <dialog id="cache-confirm" aria-labelledby="cache-confirm-title" aria-describedby="cache-warning">
+    <form method="dialog">
+      <h2 id="cache-confirm-title">清除所有缓存？</h2>
+      <p id="cache-warning">将永久删除所有文献的缓存原文、译文、批注、阅读位置和临时 PDF，以及当前授权目录中的插件缓存副本。此操作无法撤销。</p>
+      <p>原始 PDF、API 密钥、术语表和其他设置会保留。已打开的文献需重新打开后才能继续保存。</p>
+      <div class="actions"><button value="cancel" autofocus>取消</button><button id="confirm-clear-cache" class="danger" value="clear">确认清除</button></div>
+    </form>
+  </dialog>
 </section>
 <section class="glossary" aria-labelledby="glossary-title">
   <div class="glossary-head"><div><h2 id="glossary-title">专业术语表</h2><p>左侧填写论文原词，右侧填写希望采用的标准译法。术语表会自动加入网页划词翻译、全文翻译和 PDF 翻译。</p></div><span id="glossary-count" class="glossary-count">0 条</span></div>

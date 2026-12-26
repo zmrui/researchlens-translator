@@ -7,12 +7,15 @@ import {
 } from "./glossary.mjs";
 import { getProviderPreset, providerNeedsApiKey } from "./provider-presets.mjs";
 import { chooseCacheDirectory, clearCacheDirectory, getCacheDirectoryInfo, syncInternalTranslationSessions } from "./cache-directory.mjs";
+import { clearAllCaches, getCacheUsage, withCacheLock } from "./cache-store.mjs";
 
 const ids = ["provider", "apiStyle", "endpoint", "apiKey", "model", "targetLanguage", "prompt"];
 const $ = id => document.getElementById(id);
 const body = $("glossary-body");
 let providerKeys = {};
 let activeProvider = "deepseek";
+let clearing = false;
+let usageRequest = 0;
 
 await load();
 
@@ -36,10 +39,59 @@ async function renderCacheDirectory() {
   else if (!info.configured) $("cache-directory-status").textContent = "当前：浏览器内部缓存。可选择一个文件夹作为同步缓存目录。";
   else if (info.permission === "granted") $("cache-directory-status").textContent = `当前同步目录：${info.name}`;
   else $("cache-directory-status").textContent = `已配置目录：${info.name}，但浏览器需要重新授权；点击“选择或更换目录”。`;
+  refreshCacheUsage();
 }
 
+function cacheSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  const unit = Math.min(3, Math.floor(Math.log2(bytes) / 10));
+  return `${(bytes / 1024 ** unit).toFixed(1)} ${["B", "KB", "MB", "GB"][unit]}`;
+}
+
+async function refreshCacheUsage() {
+  const request = ++usageRequest;
+  const usage = await getCacheUsage();
+  if (request !== usageRequest || clearing) return;
+  const bytes = usage.reduce((total, item) => total + (item.bytes || 0), 0);
+  const incomplete = usage.some(item => item.error || item.failed);
+  $("cache-size").textContent = `${incomplete ? "可统计的缓存" : "缓存"}约占 ${cacheSize(bytes)}`;
+  $("cache-breakdown").textContent = usage.map(item => item.error ? `${item.label}：${item.error}`
+    : `${item.label} ${item.count} 项${item.failed ? "（部分文件无法读取）" : ""}`).join("　·　");
+  $("clear-all-cache").disabled = !incomplete && usage.every(item => !item.count);
+}
+
+window.addEventListener("focus", () => { if (!clearing) refreshCacheUsage(); });
+$("clear-all-cache").onclick = () => {
+  const dialog = $("cache-confirm");
+  dialog.returnValue = "";
+  dialog.showModal();
+};
+$("cache-confirm").onclose = async event => {
+  if (event.target.returnValue !== "clear" || clearing) return;
+  clearing = true;
+  for (const id of ["clear-all-cache", "choose-cache-directory", "clear-cache-directory"]) $(id).disabled = true;
+  const result = $("cache-result");
+  result.classList.remove("error");
+  result.textContent = "正在清除缓存…";
+  try {
+    const items = await clearAllCaches();
+    const problems = items.filter(item => item.error || item.failed)
+      .map(item => `${item.label}：${item.error || item.failed + " 个文件未能清除"}`);
+    const count = items.reduce((total, item) => total + (item.count || 0), 0);
+    result.classList.toggle("error", problems.length > 0);
+    result.textContent = problems.length ? `已清除 ${count} 项，部分缓存未清除。 ${problems.join("。")}`
+      : `已清除所有缓存，共 ${count} 项。API 密钥和设置已保留。`;
+  } catch (error) {
+    result.classList.add("error");
+    result.textContent = `清除失败：${error.message}`;
+  } finally {
+    clearing = false;
+    await renderCacheDirectory();
+  }
+};
+
 $("choose-cache-directory").onclick = async () => {
-  try { const info = await chooseCacheDirectory(); const count=await syncInternalTranslationSessions(); status(`缓存目录已改为：${info.name}；已同步 ${count} 篇现有缓存`); }
+  try { const info = await chooseCacheDirectory(); const count=await withCacheLock(syncInternalTranslationSessions); status(`缓存目录已改为：${info.name}；已同步 ${count} 篇现有缓存`); }
   catch (error) { if (error?.name !== "AbortError") status(`缓存目录设置失败：${error.message}`, true); }
   await renderCacheDirectory();
 };

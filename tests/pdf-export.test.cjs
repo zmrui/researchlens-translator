@@ -58,7 +58,11 @@ test("provides a pure-translation PDF export button and print stylesheet", () =>
   assert.match(script,/document\.body\.classList\.toggle\("bilingual-active"/);
   assert.match(script,/parseReferenceList\(block\.translation,block\.text\)/);
   assert.match(css,/\.translation-reference-list li.*text-align:left/s);
-  assert.match(script,/indexedDB\.open\("researchlens-reader-state",1\)/);
+  const cacheStore=fs.readFileSync(path.join(root,"cache-store.mjs"),"utf8");
+  assert.match(cacheStore,/openStore\("researchlens-reader-state", "sessions"\)/);
+  assert.match(cacheStore,/openStore\("researchlens-pdf-cache", "pdfs"\)/);
+  assert.match(options,/id="clear-all-cache"[^>]*>清除所有缓存</);
+  assert.match(optionsScript,/await clearAllCaches\(\)/);
   assert.match(script,/async function restoreTranslationSession\(\)/);
   assert.match(script,/isLikelyUntranslated\(block\.text,match\.translation,state\.targetLanguage,\{role:block\.role\|\|""\}\)/);
   assert.match(script,/function serializeHighlights\(\)/);

@@ -103,12 +103,41 @@ function validSession(value) {
   return value && typeof value.key === "string" && Array.isArray(value.pages) ? value : null;
 }
 
+// Only operate on the active directory, never descend into subfolders. A
+// prefix alone is not sufficient to distinguish a cache from a user's backup.
+export async function scanSessionFiles(handle, remove = false) {
+  const result = { count: 0, bytes: 0, failed: 0 };
+  if (!handle) return result;
+  if (!await hasPermission(handle, remove ? "readwrite" : "read")) {
+    throw new Error("自定义目录需要重新授权");
+  }
+  for await (const [name, entry] of handle.entries()) {
+    if (entry.kind !== "file" || !name.startsWith(FILE_PREFIX) || !name.endsWith(".json")) continue;
+    try {
+      const file = await entry.getFile();
+      const session = validSession(JSON.parse(await file.text()));
+      if (!session?.key || name !== externalCacheFileName(session.key)) continue;
+      if (remove) await handle.removeEntry(name);
+      result.count++;
+      result.bytes += file.size;
+    } catch (error) {
+      if (error.name !== "NotFoundError") result.failed++;
+    }
+  }
+  return result;
+}
+
+export async function manageExternalCache(remove = false) {
+  return scanSessionFiles(await getDirectoryHandle(), remove);
+}
+
 export async function getExternalTranslationSession(key) {
   const handle = await getDirectoryHandle().catch(() => null);
   if (!await hasPermission(handle, "read")) return null;
   try {
     const fileHandle = await handle.getFileHandle(externalCacheFileName(key));
-    return validSession(JSON.parse(await (await fileHandle.getFile()).text()));
+    const session = validSession(JSON.parse(await (await fileHandle.getFile()).text()));
+    return session?.key === key ? session : null;
   } catch { return null; }
 }
 
@@ -121,7 +150,7 @@ export async function listExternalTranslationSessions() {
       if (entry.kind !== "file" || !name.startsWith(FILE_PREFIX) || !name.endsWith(".json")) continue;
       try {
         const session = validSession(JSON.parse(await (await entry.getFile()).text()));
-        if (session) sessions.push(session);
+        if (session?.key && name === externalCacheFileName(session.key)) sessions.push(session);
       } catch {}
     }
   } catch {}

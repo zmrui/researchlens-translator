@@ -2,6 +2,7 @@ import { BATTERY_GLOSSARY_PRESET, formatGlossaryPrompt } from "./glossary.mjs";
 import { isRetryableApiStatus, retryDelayMs, sleep } from "./api-retry.mjs";
 import { providerNeedsApiKey } from "./provider-presets.mjs";
 import { isLikelyUntranslated, isSourcePreservingContent } from "./translation-quality.mjs";
+import { openPdfCache, pruneTemporaryPdfs } from "./cache-store.mjs";
 
 const DEFAULTS = {
   provider: "deepseek",
@@ -474,16 +475,8 @@ function uniqueUrls(values) {
   return out;
 }
 
-function openPdfCache() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open("researchlens-pdf-cache", 1);
-    request.onupgradeneeded = () => request.result.createObjectStore("pdfs", { keyPath: "key" });
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error || new Error("无法打开 PDF 临时缓存"));
-  });
-}
-
 async function putPdfCache(key, data, url) {
+  await pruneTemporaryPdfs().catch(() => {});
   const db = await openPdfCache();
   try {
     await new Promise((resolve, reject) => {
